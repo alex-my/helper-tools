@@ -11,7 +11,8 @@ if ! command -v curl >/dev/null 2>&1; then
 fi
 
 if [ -z "$VERSION" ]; then
-    VERSION="$(curl -fsSL "https://api.github.com/repos/$REPO/releases/latest" | sed -n 's/.*"tag_name": "\([^"]*\)".*/\1/p' | head -n 1)"
+    LATEST_URL="$(curl -fsSL -o /dev/null -w '%{url_effective}' "https://github.com/$REPO/releases/latest")"
+    VERSION="${LATEST_URL##*/}"
 fi
 if [ -z "$VERSION" ]; then
     echo "error: could not determine the latest release" >&2

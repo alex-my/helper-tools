@@ -9,11 +9,9 @@ $Repo = if ($env:HELPER_TOOLS_REPO) { $env:HELPER_TOOLS_REPO } else { "alex-my/h
 if (-not $Version -and $env:HELPER_TOOLS_VERSION) { $Version = $env:HELPER_TOOLS_VERSION }
 
 if (-not $Version) {
-    $release = Invoke-RestMethod "https://api.github.com/repos/$Repo/releases/latest"
-} else {
-    $release = Invoke-RestMethod "https://api.github.com/repos/$Repo/releases/tags/$Version"
+    $latestPage = Invoke-WebRequest "https://github.com/$Repo/releases/latest" -UseBasicParsing
+    $Version = $latestPage.BaseResponse.ResponseUri.Segments[-1].TrimEnd('/')
 }
-$Version = $release.tag_name
 if (-not $Version) { throw "Could not determine the latest release." }
 
 $arch = switch ($env:PROCESSOR_ARCHITEW6432) {
