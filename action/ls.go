@@ -2,14 +2,15 @@ package action
 
 import (
 	"fmt"
+	"io"
 	"os"
-
-	"github.com/urfave/cli/v2"
 )
 
-// PWD 显示当前路径
-func PWD(ctx *cli.Context) error {
-	pwd, _ := os.Getwd()
-	fmt.Println(pwd)
-	return nil
+func PWD(out io.Writer) error {
+	pwd, err := os.Getwd()
+	if err != nil {
+		return fmt.Errorf("get current directory: %w", err)
+	}
+	_, err = fmt.Fprintln(out, pwd)
+	return err
 }

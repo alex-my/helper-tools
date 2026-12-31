@@ -1,43 +1,48 @@
 package utils
 
-// 文件相关
-
 import (
-	"io/ioutil"
-	"path"
-
-	zerofile "github.com/zerogo-hub/zero-helper/file"
+	"fmt"
+	"os"
+	"path/filepath"
 )
 
-// ListDirs 列出指定目录的文件夹，需要包含 contains，比如 .git
-func ListDirs(dirname string, contains string, deep int) ([]string, error) {
+// ListDirs finds directories containing marker, up to deep levels below dirname.
+// Repository directories are not traversed after they are found.
+func ListDirs(dirname, marker string, deep int) ([]string, error) {
 	if deep <= 0 {
 		return nil, nil
 	}
-
-	dirs, err := ioutil.ReadDir(dirname)
-	if err != nil {
-		return nil, err
-	}
-
-	out := make([]string, 0, len(dirs))
-
-	for _, dir := range dirs {
-		if !dir.IsDir() {
-			continue
+	var found []string
+	var walk func(string, int) error
+	walk = func(current string, level int) error {
+		if level > deep {
+			return nil
 		}
-
-		newdirname := path.Join(dirname, dir.Name())
-
-		if zerofile.DirContains(newdirname, contains) {
-			out = append(out, newdirname)
-		} else {
-			childout, err := ListDirs(newdirname, contains, deep-1)
-			if err == nil && childout != nil {
-				out = append(out, childout...)
+		entries, err := os.ReadDir(current)
+		if err != nil {
+			return fmt.Errorf("read directory %q: %w", current, err)
+		}
+		for _, entry := range entries {
+			if !entry.IsDir() {
+				continue
+			}
+			child := filepath.Join(current, entry.Name())
+			markerInfo, markerErr := os.Stat(filepath.Join(child, marker))
+			if markerErr == nil && markerInfo != nil {
+				found = append(found, child)
+				continue
+			}
+			if markerErr != nil && !os.IsNotExist(markerErr) {
+				return fmt.Errorf("check marker in %q: %w", child, markerErr)
+			}
+			if err := walk(child, level+1); err != nil {
+				return err
 			}
 		}
+		return nil
 	}
-
-	return out, nil
+	if err := walk(dirname, 1); err != nil {
+		return nil, err
+	}
+	return found, nil
 }

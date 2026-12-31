@@ -1,53 +1,38 @@
 package action
 
 import (
+	"fmt"
+	"io"
 	"os"
-	"os/exec"
+	"path/filepath"
 
 	"github.com/alex-my/helper-tools/utils"
-	"github.com/urfave/cli/v2"
 )
 
-// SVNUpAll 遍历目录下的所有 svn 项目，执行 svn up
-func SVNUpAll(ctx *cli.Context) error {
-	return svnExecute("up")
-}
+func SVNUpAll(out io.Writer) error      { return svnExecute(out, "up") }
+func SVNCleanupAll(out io.Writer) error { return svnExecute(out, "cleanup") }
 
-// SVNCleanupAll 遍历目录下的所有 svn 项目，执行 svn cleanup
-func SVNCleanupAll(ctx *cli.Context) error {
-	return svnExecute("cleanup")
-}
-
-func svnExecute(command string) error {
-	pwd, _ := os.Getwd()
-
-	dirnames, err := utils.ListDirs(pwd, ".svn", 6)
+func svnExecute(out io.Writer, operation string) error {
+	pwd, err := os.Getwd()
 	if err != nil {
-		log.Errorf("dir: %s list failed: %s", pwd, err.Error())
+		return fmt.Errorf("get current directory: %w", err)
+	}
+	directories, err := utils.ListDirs(pwd, ".svn", 6)
+	if err != nil {
 		return err
 	}
-
-	if len(dirnames) == 0 {
-		log.Warnf("dir: %s no dirs", pwd)
+	if len(directories) == 0 {
+		fmt.Fprintln(out, "No repositories found.")
+		return nil
 	}
-
-	bar := utils.NewBar(len(dirnames))
-	bar.Run()
-
-	for _, dirname := range dirnames {
-		cmd := exec.Command("svn", command)
-		cmd.Dir = dirname
-		_, err := cmd.Output()
-
-		bar.Add(dirname)
-
-		if err != nil {
-			log.Error(err.Error())
-			continue
-		}
+	results := make([]Result, 0, len(directories))
+	progress := utils.NewProgress(len(directories), out)
+	progress.Start()
+	defer progress.Finish()
+	for _, directory := range directories {
+		result := runCommand(directory, "svn", operation)
+		results = append(results, result)
+		progress.Update(filepath.Base(directory), result.Err)
 	}
-
-	bar.WaitClose()
-
-	return nil
+	return writeResults(out, results)
 }
